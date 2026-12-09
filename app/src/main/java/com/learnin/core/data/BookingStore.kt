@@ -88,6 +88,8 @@ object BookingStore {
     // Seed data: every role has something to act on right after login.
     //  student s1: b6 (teacher t2 sent it: Terima/Tolak), b5 (pay it), b3 (upcoming; t1 marks done, then s1 reviews), b1 (completed)
     //  teacher t1: b2 (student sent it: Terima/Tolak), b7 (already accepted: Teruskan), b3 + b4 (mark done), b1 (completed)
+
+//    private fun seed(): List<Booking> = emptyList()
     private fun seed() = listOf(
         Booking(
             id = "b7", teacherId = "t1", teacherName = "Andi Saputra", studentId = "s3", studentName = "Rafi Pratama",

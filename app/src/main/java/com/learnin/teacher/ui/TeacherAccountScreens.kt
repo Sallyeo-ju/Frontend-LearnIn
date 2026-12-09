@@ -17,7 +17,7 @@ fun TeacherAccountScreen(
     vm: TeacherAccountViewModel = viewModel(),
 ) {
     val a by vm.account.collectAsState()
-    AccountMenuScreen(a.name, a.username, "Riwayat Murid", onTabSelected, onEditProfile, onHistory, onLogout)
+    AccountMenuScreen(a.name, a.username, "Riwayat Mengajar", onTabSelected, onEditProfile, onHistory, onLogout)
 }
 
 @Composable

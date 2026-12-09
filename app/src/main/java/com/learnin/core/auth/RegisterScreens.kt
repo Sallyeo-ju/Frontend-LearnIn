@@ -69,7 +69,7 @@ fun RegisterScreen(onRegistered: () -> Unit, onBack: () -> Unit, vm: RegisterVie
     Scaffold(topBar = { LearnInTopBar("Buat Akun", onBack) }) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Spacer(Modifier.height(8.dp))
             Text("Langkah 1 dari 3", style = MaterialTheme.typography.labelMedium)

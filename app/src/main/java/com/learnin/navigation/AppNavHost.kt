@@ -28,6 +28,7 @@ import com.learnin.student.ui.screens.order.CheckoutScreen
 import com.learnin.student.ui.screens.order.OrderDetailScreen
 import com.learnin.student.ui.screens.order.OrderHistoryScreen
 import com.learnin.student.ui.screens.order.ReviewScreen
+import com.learnin.student.ui.screens.search.SearchScreen
 import com.learnin.student.ui.screens.teacher.TeacherProfileScreen
 import com.learnin.teacher.ui.*
 
@@ -51,6 +52,7 @@ object Routes {
     const val CHECKOUT = "checkout/{id}"
     const val ORDER = "order/{id}"
     const val REVIEW = "review/{id}"
+    const val SEARCH = "search?subject={subject}"
 
     // teacher side (prefixed "t_")
     const val T_BACKGROUND_SETUP = "t_background_setup"
@@ -63,6 +65,14 @@ object Routes {
     const val T_STUDENT = "t_student/{id}"
     const val T_CHAT = "t_chat/{id}"
     const val T_RECORD = "t_record/{id}"
+    const val T_SCHEDULE = "t_schedule"
+    const val T_COURSE_OUTLINE = "t_course_outline"
+    const val T_REVENUE = "t_revenue"
+    const val T_RATING = "t_rating"
+
+    fun search(subject: String? = null): String =
+        if (subject.isNullOrBlank()) "search"
+        else "search?subject=${android.net.Uri.encode(subject)}"
 
     fun teacher(id: String) = "teacher/$id"
     fun chat(id: String) = "chat/$id"
@@ -166,8 +176,10 @@ fun AppNavHost() {
         composable(Routes.HOME) {
             HomeScreen(
                 onTabSelected = { nav.switchTab(UserRole.Student, it) },
-                onTeacherClick = { nav.navigate(Routes.teacher(it)) },
                 onOrderClick = { nav.navigate(Routes.order(it)) },
+                onSearchClick = { nav.navigate(Routes.search()) },
+                onSubjectClick = { subject -> nav.navigate(Routes.search(subject)) },
+                onViewAllBookings = { nav.navigate(Routes.HISTORY) },
                 accountName = studentProfile.name,
             )
         }
@@ -228,6 +240,25 @@ fun AppNavHost() {
             )
         }
 
+        composable(
+            Routes.SEARCH,
+            arguments = listOf(
+                navArgument("subject"){
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                }
+            ),
+        ) { entry ->
+            val initialSubject = entry.arguments?.getString("subject")
+
+            SearchScreen(
+                initialSubject = initialSubject,
+                onBack = { nav.popBackStack() },
+                onTeacherClick = { nav.navigate(Routes.teacher(it))}
+            )
+        }
+
         // ---------- Teacher ----------
         composable(Routes.T_BACKGROUND_SETUP) {
             TeacherBackgroundScreen(onboarding = true, onDone = { AuthRepository.completeOnboarding(); toHome(UserRole.Teacher) }, onCancel = { nav.popBackStack() })
@@ -241,6 +272,12 @@ fun AppNavHost() {
                 onTabSelected = { nav.switchTab(UserRole.Teacher, it) },
                 onStudentClick = { nav.navigate(Routes.tStudent(it)) },
                 onBookingClick = { nav.navigate(Routes.tRecord(it)) },
+                onViewAllBookings = { nav.navigate(Routes.T_HISTORY) },
+                onManageSchedule = { nav.navigate(Routes.T_SCHEDULE) },
+                onManageCourseOutline = { nav.navigate(Routes.T_COURSE_OUTLINE) },
+                onRevenueClick = { nav.navigate(Routes.T_REVENUE)},
+                onRatingClick = { nav.navigate(Routes.T_RATING)},
+                onCompletedClick = {nav.navigate(Routes.T_HISTORY)}
             )
         }
         composable(Routes.T_CHAT_LIST) {
@@ -273,6 +310,28 @@ fun AppNavHost() {
         }
         composable(Routes.T_RECORD, idArg) { entry ->
             TeacherRecordDetailScreen(entry.arguments!!.getString("id")!!, onBack = { nav.popBackStack() })
+        }
+
+        composable(Routes.T_SCHEDULE){
+            TeacherSchedulePlaceholderScreen(onBack = { nav.popBackStack() })
+        }
+
+        composable(Routes.T_COURSE_OUTLINE){
+            TeacherCourseOutlineScreen(onBack = { nav.popBackStack() })
+        }
+
+        composable(Routes.T_REVENUE) {
+            TeacherRevenueScreen(
+                onBack = { nav.popBackStack() },
+                onRecordClick = { id -> nav.navigate(Routes.tRecord(id)) },
+            )
+        }
+
+        composable(Routes.T_RATING) {
+            TeacherRatingScreen(
+                onBack = { nav.popBackStack() },
+                onRecordClick = { id -> nav.navigate(Routes.tRecord(id)) },
+            )
         }
     }
 }

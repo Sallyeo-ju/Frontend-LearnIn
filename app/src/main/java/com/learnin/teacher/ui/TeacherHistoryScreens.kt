@@ -13,37 +13,95 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.learnin.core.model.Booking
 import com.learnin.core.model.BookingStatus
 import com.learnin.core.model.UserRole
 import com.learnin.core.ui.*
 
-/** "Riwayat Murid": every booking in every status; tap one for the detail and its actions. */
+/** "Riwayat Mengajar": every booking in every status; tap one for the detail and its actions. */
 @Composable
 fun TeacherHistoryScreen(onBack: () -> Unit, onRecordClick: (String) -> Unit, vm: TeacherBookingsViewModel = viewModel()) {
     val records by vm.bookings.collectAsState()
     var query by remember { mutableStateOf("") }
     val filtered = records.filter { query.isBlank() || it.studentName.contains(query, true) || it.subject.contains(query, true) }
+    val activeRecords = remember(filtered) {
+        filtered.filter { it.status.isActive }
+            .sortedBy { it.status.ordinal }
+    }
+    val historyRecords = remember(filtered) {
+        filtered.filterNot { it.status.isActive }
+    }
 
-    Scaffold(topBar = { LearnInTopBar("Riwayat Murid", onBack) }) { padding ->
+    Scaffold(topBar = { LearnInTopBar("Riwayat Mengajar", onBack) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             SearchField(query, { query = it }, "Cari Riwayat", Modifier.padding(16.dp))
-            if (filtered.isEmpty()) Text("Belum ada riwayat murid.", Modifier.padding(16.dp))
-            LazyColumn {
-                items(filtered, key = { it.id }) { r ->
-                    Row(Modifier.clickable { onRecordClick(r.id) }.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                        Avatar(40.dp)
-                        Spacer(Modifier.width(12.dp))
-                        Column {
-                            Text(r.studentName, fontWeight = FontWeight.Bold)
-                            Text("${r.subject} · ${r.level}", style = MaterialTheme.typography.bodySmall)
-                            Spacer(Modifier.height(4.dp))
-                            Text("Jadwal & Waktu:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall)
-                            Text(r.schedule, style = MaterialTheme.typography.bodySmall)
-                            Text("Total Pembayaran: ${r.total.rupiah()}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall)
-                            StatusChip(r.status)
+            if (filtered.isEmpty()) {
+                Text("Belum ada riwayat murid.",
+                    Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                )
+            } else{
+                LazyColumn (
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ){
+                    item(key = "active-header") {
+                        SectionLabel(
+                            text = "Aktif",
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
+                    }
+
+                    if (activeRecords.isEmpty()) {
+                        item(key = "active-empty") {
+                            Text(
+                                text = if (query.isBlank()) {
+                                    "Anda belum mempunyai booking aktif saat ini."
+                                } else {
+                                    "Tidak ada booking aktif yang cocok."
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            )
+                        }
+                    } else {
+                        items(activeRecords, key = { "active_${it.id}" }) { r ->
+                            TeacherRecordListItem(record = r, onClick = { onRecordClick(r.id) })
                         }
                     }
-                    HorizontalDivider()
+
+                    item(key = "section-divider") {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(vertical = 8.dp, horizontal = 16.dp),
+                            thickness = 1.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                        )
+                    }
+
+                    item(key = "history-header") {
+                        SectionLabel(
+                            text = "Riwayat",
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
+                    }
+
+                    if (historyRecords.isEmpty()) {
+                        item(key = "history-empty") {
+                            Text(
+                                text = if (query.isBlank()) {
+                                    "Belum ada riwayat mengajar."
+                                } else {
+                                    "Tidak ada riwayat mengajar yang cocok."
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            )
+                        }
+                    } else {
+                        items(historyRecords, key = { "history_${it.id}" }) { r ->
+                            TeacherRecordListItem(record = r, onClick = { onRecordClick(r.id) })
+                        }
+                    }
                 }
             }
         }
@@ -59,7 +117,7 @@ fun TeacherRecordDetailScreen(recordId: String, onBack: () -> Unit, vm: TeacherB
     val r = all.firstOrNull { it.id == recordId }
     var pending by remember { mutableStateOf<PendingAction?>(null) }
 
-    Scaffold(topBar = { LearnInTopBar("Kembali", onBack) }) { padding ->
+    Scaffold(topBar = { LearnInTopBar("Detail Pesanan", onBack) }) { padding ->
         if (r == null) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { Text("Data tidak ditemukan") }
             return@Scaffold
@@ -111,8 +169,13 @@ fun TeacherRecordDetailScreen(recordId: String, onBack: () -> Unit, vm: TeacherB
             when (r.status) {
                 BookingStatus.Requested -> if (r.requestedBy == UserRole.Student) {
                     StatusNote("Murid mengirim permintaan booking ini.")
-                    PrimaryButton("Terima Booking", onClick = { vm.accept(r.id) })
-                    SecondaryButton("Tolak", onClick = { pending = PendingAction.Decline })
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        SecondaryButton("Tolak", onClick = { pending = PendingAction.Decline  }, modifier = Modifier.weight(1f))
+                        PrimaryButton("Terima Booking", onClick = { vm.accept(r.id) }, modifier = Modifier.weight(1f))
+                    }
                 } else {
                     StatusNote("Anda mengirim permintaan ini. Menunggu murid menerima atau menolak.")
                     SecondaryButton("Batalkan Permintaan", onClick = { pending = PendingAction.Cancel })
@@ -132,8 +195,30 @@ fun TeacherRecordDetailScreen(recordId: String, onBack: () -> Unit, vm: TeacherB
                 BookingStatus.Declined -> StatusNote("Permintaan ini ditolak. Bicarakan di chat; kalau sudah cocok, buat permintaan baru lewat \"+\".")
                 BookingStatus.Cancelled -> StatusNote("Booking ini dibatalkan.")
             }
-            SecondaryButton("Bantuan", onClick = { /* TODO: help center */ })
-            SecondaryButton("Keluar", onClick = onBack)
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .offset(y = (-6).dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ){
+                Text(
+                    "Butuh Bantuan?",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                TextButton(
+                    onClick = { /* TODO: help center */ },
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                    modifier = Modifier.defaultMinSize(minWidth = 1.dp, minHeight = 32.dp),
+                ){
+                    Text(
+                        "Klik Disini",
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
+                }
         }
     }
 
@@ -161,5 +246,43 @@ fun TeacherRecordDetailScreen(recordId: String, onBack: () -> Unit, vm: TeacherB
             onDismiss = { pending = null },
         )
         null -> Unit
+    }
+}
+
+@Composable
+private fun TeacherRecordListItem(
+    record: Booking,
+    onClick: () -> Unit,
+) {
+    OutlinedCard(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        shape = MaterialTheme.shapes.medium,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Avatar(40.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(record.studentName, fontWeight = FontWeight.Bold)
+                Text("${record.subject} · ${record.level}", style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(4.dp))
+                Text("Jadwal & Waktu:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall)
+                Text(record.schedule, style = MaterialTheme.typography.bodySmall)
+                Text(
+                    text = "Total Pembayaran: ${record.total.rupiah()}",
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Spacer(Modifier.height(6.dp))
+                StatusChip(record.status)
+            }
+        }
     }
 }

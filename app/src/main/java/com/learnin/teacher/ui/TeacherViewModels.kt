@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.learnin.core.model.ChatMessage
 import com.learnin.core.model.Booking
+import com.learnin.core.model.BookingStatus
 import com.learnin.core.model.EducationOptions
 import com.learnin.core.model.TeacherUnavailability
 import com.learnin.core.model.isOpenRequest
@@ -127,11 +128,32 @@ class TeacherChatViewModel : ViewModel() {
     fun decline(id: String) { viewModelScope.launch { repo.declineBooking(id) } }
 }
 
+data class TeacherStatsUiState(
+    val totalRevenue: Int = 0,
+    val rating: Double = 0.0,
+    val completedSessions: Int = 0
+)
+
 /** All of the teacher's bookings plus the three decisions they can make on one. */
 class TeacherBookingsViewModel : ViewModel() {
     private val repo = TeacherGraph.repository
     val bookings: StateFlow<List<Booking>> = repo.bookings
 
+    val stats: StateFlow<TeacherStatsUiState> = bookings.map { list ->
+        val completed = list.filter { it.status == BookingStatus.Completed }
+        val rated = completed.mapNotNull { it.review?.rating }
+        TeacherStatsUiState(
+            totalRevenue = completed.sumOf { bookings ->
+                bookings.pricePerHour * bookings.durationHours
+            },
+            rating = if (rated.isNotEmpty()) rated.average() else 0.0,
+            completedSessions = completed.size
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = TeacherStatsUiState()
+    )
     fun accept(id: String) { viewModelScope.launch { repo.acceptBooking(id) } }
     fun forward(id: String) { viewModelScope.launch { repo.forwardBooking(id) } }
     fun cancel(id: String) { viewModelScope.launch { repo.cancelBooking(id) } }

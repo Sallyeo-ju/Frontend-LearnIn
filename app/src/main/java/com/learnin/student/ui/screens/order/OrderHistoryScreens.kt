@@ -40,34 +40,118 @@ fun OrderHistoryScreen(onBack: () -> Unit, onOrderClick: (String) -> Unit, vm: O
         query.isBlank() || it.teacher.name.contains(query, true) || it.subject.contains(query, true)
     }
 
-    Scaffold(topBar = { LearnInTopBar("Riwayat Pemesanan", onBack) }) { padding ->
+    val activeBookings = remember(filtered){
+        filtered.filter { it.status.isActive }
+            .sortedBy {
+                if (it.status == BookingStatus.AwaitingPayment) 0
+                else it.status.ordinal + 1
+            }
+    }
+
+    val historyBookings = remember(filtered){
+        filtered.filterNot { it.status.isActive }
+    }
+
+    Scaffold(topBar = { LearnInTopBar("Daftar Pesanan", onBack) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             SearchField(query, { query = it }, "Cari Riwayat", Modifier.padding(16.dp))
-            if (filtered.isEmpty()) {
-                Text("Belum ada riwayat pemesanan.", Modifier.padding(16.dp))
-            }
-            LazyColumn {
-                items(filtered, key = { it.id }) { o ->
-                    Column(Modifier.clickable { onOrderClick(o.id) }.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                        Row(verticalAlignment = Alignment.Top) {
-                            Avatar(40.dp)
-                            Spacer(Modifier.width(12.dp))
-                            Column {
-                                Text(o.teacher.name, fontWeight = FontWeight.Bold)
-                                Text("${o.subject} · ${o.teacher.levels.joinToString()}", style = MaterialTheme.typography.bodySmall)
-                                Text("★ ${o.teacher.rating} (${o.teacher.reviewCount} ulasan)", style = MaterialTheme.typography.bodySmall)
-                                if (o.myReviewRating != null) {
-                                    Spacer(Modifier.height(4.dp))
-                                    Text("Ulasan anda", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall)
-                                    RatingStars(o.myReviewRating)
-                                    Text(o.myReviewText.orEmpty(), style = MaterialTheme.typography.bodySmall)
-                                }
-                                StatusChip(o.status)
-                            }
-                        }
-                    }
-                    HorizontalDivider()
+            LazyColumn (
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ){
+                item(key ="active-header") {
+                    SectionLabel(
+                        text = "Aktif",
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
                 }
+                if (activeBookings.isEmpty()){
+                    item(key = "active-empty"){
+                        Text(
+                            text = if (query.isBlank()){
+                                "Anda belum mempunyai booking aktif saat ini."
+                            } else{
+                                "Tidak ada booking aktif yang cocok"
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                        )
+                    }
+                } else{
+                    items(activeBookings, key = { "active_${it.id}"}) { o ->
+                        OrderListItem(order = o, onClick = { onOrderClick(o.id) })
+                    }
+                }
+                item(key = "section-divider") {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 16.dp),
+                        thickness = 1.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                    )
+                }
+
+                item(key = "history-header") {
+                    SectionLabel(
+                        text = "Riwayat",
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                }
+
+                if (historyBookings.isEmpty()) {
+                    item(key = "history-empty") {
+                        Text(
+                            text = if (query.isBlank()) {
+                                "Belum ada riwayat pemesanan."
+                            } else {
+                                "Tidak ada riwayat pemesanan yang cocok."
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        )
+                    }
+                } else {
+                    items(historyBookings, key = { "history_${it.id}" }) { o ->
+                        OrderListItem(order = o, onClick = { onOrderClick(o.id) })
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun OrderListItem(
+    order: Order,
+    onClick: () -> Unit
+){
+    OutlinedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Avatar(40.dp)
+            Spacer(Modifier.width(12.dp))
+            Column (modifier = Modifier.weight(1f)){
+                Text(order.teacher.name, fontWeight = FontWeight.Bold)
+                Text("${order.subject} · ${order.teacher.levels.joinToString()}", style = MaterialTheme.typography.bodySmall)
+                Text("★ ${order.teacher.rating} (${order.teacher.reviewCount} ulasan)", style = MaterialTheme.typography.bodySmall)
+                if (order.myReviewRating != null) {
+                    Spacer(Modifier.height(4.dp))
+                    Text("Ulasan anda", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall)
+                    RatingStars(order.myReviewRating)
+                    Text(order.myReviewText.orEmpty(), style = MaterialTheme.typography.bodySmall)
+                }
+                Spacer(Modifier.height(6.dp))
+                StatusChip(order.status)
             }
         }
     }
@@ -86,7 +170,7 @@ fun OrderDetailScreen(
     val orders by vm.orders.collectAsState()
     val order = orders.firstOrNull { it.id == orderId }
     var confirmCancel by remember { mutableStateOf(false) }
-    Scaffold(topBar = { LearnInTopBar("Kembali", onBack) }) { padding ->
+    Scaffold(topBar = { LearnInTopBar("Detail Pesanan", onBack) }) { padding ->
         if (order == null) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { Text("Pesanan tidak ditemukan") }
             return@Scaffold
@@ -139,8 +223,13 @@ fun OrderDetailScreen(
             when (order.status) {
                 BookingStatus.Requested -> if (order.requestedBy == UserRole.Teacher) {
                     StatusNote("Guru mengirim permintaan booking ini. Terima untuk melanjutkan, atau tolak dan bicarakan dulu di chat.")
-                    PrimaryButton("Terima", onClick = { vm.accept(order.id) })
-                    SecondaryButton("Tolak", onClick = { vm.decline(order.id) })
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        SecondaryButton("Tolak", onClick = { vm.decline(order.id) }, modifier = Modifier.weight(1f))
+                        PrimaryButton("Terima", onClick = { vm.accept(order.id) }, modifier = Modifier.weight(1f))
+                    }
                 } else {
                     StatusNote("Menunggu guru menerima atau menolak permintaan Anda.")
                     SecondaryButton("Batalkan Permintaan", onClick = { confirmCancel = true })
@@ -163,8 +252,34 @@ fun OrderDetailScreen(
                 BookingStatus.Declined -> StatusNote("Permintaan ini ditolak. Bicarakan di chat; kalau sudah cocok, buat permintaan baru lewat tombol \"+\".")
                 BookingStatus.Cancelled -> StatusNote("Pesanan ini dibatalkan.")
             }
-            SecondaryButton("Bantuan", onClick = { /* TODO: help center */ })
-            SecondaryButton("Pesan Lagi", onClick = { onReorder(order.teacher.id) })
+
+            if (order.status == BookingStatus.Completed){
+                PrimaryButton("Pesan Lagi", onClick = { onReorder(order.teacher.id) }, modifier = Modifier.padding(top = 8.dp))
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .offset(y = (-6).dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ){
+                Text(
+                    "Butuh Bantuan?",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                TextButton(
+                    onClick = { /* TODO: help center */ },
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                    modifier = Modifier.defaultMinSize(minWidth = 1.dp, minHeight = 32.dp),
+                ){
+                    Text(
+                        "Klik Disini",
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
+            }
         }
     }
 

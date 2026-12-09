@@ -2,10 +2,9 @@ package com.learnin.student.ui.screens.home
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -21,16 +20,22 @@ import com.learnin.student.data.repository.AppGraph
 import com.learnin.core.ui.BookingSummaryCard
 import com.learnin.core.ui.MainScaffold
 import com.learnin.core.ui.MainTab
-import com.learnin.core.ui.SearchField
+import com.learnin.core.ui.ScheduleItem
 import com.learnin.core.ui.SectionLabel
+import com.learnin.core.ui.SubjectCatalog
+import com.learnin.core.ui.SubjectGrid
+import com.learnin.core.ui.TodayScheduleCard
 import com.learnin.core.ui.isActive
 import com.learnin.student.ui.screens.order.OrdersViewModel
-import com.learnin.student.ui.components.TeacherCard
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 data class TeacherListState(
     val query: String = "",
+    val selectedSubjects: Set<String> = emptySet(),
     val loading: Boolean = true,
     val teachers: List<Teacher> = emptyList(),
 )
@@ -40,14 +45,52 @@ class TeacherListViewModel : ViewModel() {
     private val repo = AppGraph.repository
     private val _state = MutableStateFlow(TeacherListState())
     val state: StateFlow<TeacherListState> = _state.asStateFlow()
+    val subjects: List<String> = SubjectCatalog.chipLabels
 
-    init { search("") }
+    init { loadTeachers(query = "", selectedSubjects = emptySet()) }
 
     fun search(query: String) {
-        _state.update { it.copy(query = query, loading = true) }
+        loadTeachers(query = query, selectedSubjects = _state.value.selectedSubjects)
+    }
+    fun selectSubject(subject: String){
+        val current = _state.value.selectedSubjects
+        val updated = if (subject.equals(SubjectCatalog.ALL_LABEL, ignoreCase = true)) {
+            emptySet()
+        } else if (current.any { it.equals(subject, ignoreCase = true) }) {
+            current.filterNot { it.equals(subject, ignoreCase = true) }.toSet()
+        } else {
+            current + subject
+        }
+        loadTeachers(query = _state.value.query, selectedSubjects = updated)
+    }
+
+    fun selectOnlySubject(subject: String){
+        val updated = if(subject.equals("Semua", ignoreCase = true)){
+            emptySet()
+        } else{
+            setOf(subject)
+        }
+        loadTeachers(query = _state.value.query, selectedSubjects = updated)
+    }
+    private fun loadTeachers(query: String, selectedSubjects: Set<String>) {
+        _state.update { it.copy(query = query, selectedSubjects = selectedSubjects, loading = true) }
         viewModelScope.launch {
             val result = repo.getTeachers(query)
-            _state.update { if (it.query == query) it.copy(teachers = result, loading = false) else it }
+            val filtered = if (selectedSubjects.isEmpty()) {
+                result
+            } else {
+                // Adjust `it.subjects` / `it.subject` to match your Teacher data model property
+                result.filter { teacher ->
+                    selectedSubjects.any { chosen ->
+                        teacher.subjects.any { it.equals(chosen, ignoreCase = true) }
+                    }
+                }
+            }
+            _state.update {
+                if (it.query == query && it.selectedSubjects == selectedSubjects) {
+                    it.copy(teachers = filtered, loading = false)
+                } else it
+            }
         }
     }
 }
@@ -55,8 +98,10 @@ class TeacherListViewModel : ViewModel() {
 @Composable
 fun HomeScreen(
     onTabSelected: (MainTab) -> Unit,
-    onTeacherClick: (String) -> Unit,
     onOrderClick: (String) -> Unit,
+    onSearchClick: () -> Unit = { },
+    onSubjectClick: (String) -> Unit = { },
+    onViewAllBookings: () -> Unit = { },
     vm: TeacherListViewModel = viewModel(),
     ordersVm: OrdersViewModel = viewModel(),
     accountName: String,
@@ -64,50 +109,141 @@ fun HomeScreen(
     val state by vm.state.collectAsState()
     val orders by ordersVm.orders.collectAsState()
     // Payment due first, then waiting for the teacher, then upcoming sessions.
-    val active = orders.filter { it.status.isActive }.sortedBy { if (it.status == BookingStatus.AwaitingPayment) 0 else it.status.ordinal + 1 }
+    val active = orders.filter { it.status.isActive }
+        .sortedBy { if (it.status == BookingStatus.AwaitingPayment) 0 else it.status.ordinal + 1 }
+    val topActive = active.firstOrNull()
+    val today = remember { LocalDate.now() }
+    val todayPrefix = remember(today) {
+        today.format(DateTimeFormatter.ofPattern("EEEE, d MMM yyyy", Locale("id", "ID")))
+    }
+    val todayOrders = remember(orders, todayPrefix) {
+        orders.filter { o ->
+            o.status.isActive && o.schedule.startsWith(todayPrefix, ignoreCase = true)
+        }
+    }
 
-    MainScaffold(MainTab.Home, onTabSelected) { padding ->
-        LazyColumn(
-            Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item {
-                Row(Modifier.fillMaxWidth().statusBarsPadding(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Halo, $accountName", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                        Text("Siap belajar hari ini?", style = MaterialTheme.typography.bodySmall)
+    Box(modifier = Modifier.fillMaxSize()) {
+        MainScaffold(MainTab.Home, onTabSelected) { padding ->
+            LazyColumn(
+                Modifier.fillMaxSize().padding(padding),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 12.dp,
+                    bottom = 84.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item {
+                    Row(
+                        Modifier.fillMaxWidth().statusBarsPadding(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "Halo, $accountName",
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                "Siap belajar hari ini?",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        IconButton(onClick = { /* TODO: notifications */ }) {
+                            Icon(
+                                Icons.Outlined.Notifications,
+                                "Notifikasi"
+                            )
+                        }
                     }
-                    IconButton(onClick = { /* TODO: notifications */ }) { Icon(Icons.Outlined.Notifications, "Notifikasi") }
+                }
+
+                item(key = "subject-grid") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SectionLabel("Mata Pelajaran")
+                        SubjectGrid(
+                            onSubjectClick = { subjectItem ->
+                                onSubjectClick(subjectItem.label)
+                            },
+                        )
+                    }
+                }
+
+                item(key = "active-section") {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            SectionLabel("Booking Aktif", modifier = Modifier.weight(1f))
+                            TextButton(onClick = onViewAllBookings) {
+                                Text(
+                                    "Lihat selengkapnya",
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
+                        }
+                        if (topActive != null) {
+                            BookingSummaryCard(
+                                title = topActive.teacher.name.substringBefore(","),
+                                detail = "${topActive.subject} · ${topActive.levelGrade}",
+                                schedule = topActive.schedule,
+                                status = topActive.status,
+                                onClick = { onOrderClick(topActive.id) },
+                            )
+                        } else {
+                            OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(16.dp)) {
+                                    Text(
+                                        text = "Belum ada booking aktif",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = "Booking yang sedang berjalan akan muncul di sini",
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                item(key = "today-calendar") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SectionLabel("Jadwal Hari Ini")
+                        val todayItems = remember(todayOrders) {
+                            todayOrders.map { order ->
+                                ScheduleItem(
+                                    id = order.id,
+                                    title = "${order.subject} · ${order.teacher.name.substringBefore(",")}",
+                                    subtitle = order.levelGrade,
+                                    schedule = order.schedule,
+                                )
+                            }
+                        }
+                        TodayScheduleCard(
+                            today = today,
+                            items = todayItems,
+                            onItemClick = onOrderClick,
+                        )
+                    }
                 }
             }
-            if (active.isNotEmpty()) {
-                item { SectionLabel("Booking Aktif") }
-                items(active, key = { "active-${it.id}" }) { o ->
-                    BookingSummaryCard(
-                        title = o.teacher.name.substringBefore(","),
-                        detail = "${o.subject} · ${o.levelGrade}",
-                        schedule = o.schedule,
-                        status = o.status,
-                        onClick = { onOrderClick(o.id) },
-                    )
-                }
-            }
-            item { SearchField(state.query, vm::search, "Cari guru atau mata pelajaran") }
-            item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Guru yang cocok untukmu", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { /* TODO: filter sheet */ }) { Icon(Icons.Outlined.Tune, "Filter") }
-                }
-            }
-            if (state.loading && state.teachers.isEmpty()) {
-                item { CircularProgressIndicator(Modifier.padding(24.dp)) }
-            } else if (state.teachers.isEmpty()) {
-                item { Text("Guru tidak ditemukan", style = MaterialTheme.typography.bodyMedium) }
-            }
-            items(state.teachers, key = { it.id }) { teacher ->
-                TeacherCard(teacher, onClick = { onTeacherClick(teacher.id) })
-            }
+        }
+        FloatingActionButton(
+            onClick = onSearchClick,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .padding(end = 30.dp, bottom = 110.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Search,
+                contentDescription = "Cari guru"
+            )
         }
     }
 }

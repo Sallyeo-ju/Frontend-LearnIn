@@ -2,6 +2,7 @@ package com.learnin.core.auth
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -79,12 +80,8 @@ fun LoginScreen(
         Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()
             .verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
-        Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Spacer(Modifier.weight(1f))
-            Text("Belum punya akun?", style = MaterialTheme.typography.bodySmall)
-            TextButton(onClick = onGetStarted) { Text("Get started") }
-        }
         Spacer(Modifier.height(24.dp))
         Text("LearnIn", fontSize = 36.sp, fontWeight = FontWeight.Light)
         Spacer(Modifier.height(32.dp))
@@ -136,6 +133,12 @@ fun LoginScreen(
             OutlinedButton(onClick = { vm.signInWith("Apple", onSignedIn) }, enabled = !state.loading, modifier = Modifier.weight(1f).height(48.dp)) { Text("Apple ID") }
         }
         Spacer(Modifier.height(24.dp))
+        Row(Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("Belum punya akun?", style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = onGetStarted) { Text("Get started") }
+        }
     }
 }
 
@@ -150,6 +153,7 @@ fun RoleSelectScreen(onContinue: (UserRole) -> Unit) {
     Column(
         Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
         Spacer(Modifier.height(16.dp))
         Text("Langkah 2 dari 3", style = MaterialTheme.typography.labelMedium)
